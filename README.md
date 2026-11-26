@@ -14,6 +14,8 @@ played — you never have to know that Drop D's lowest string is a D2.
   so playing any string lights up the right button.
 - **Cents readout** from −50 to +50 with a needle that moves the way a tuner
   should: fast, smooth, and without jitter.
+- **Concert pitch from 415 to 466 Hz**, with 432, 440 and 442 a tap away. Every
+  target and every reference tone follows it.
 - **Reference tones** synthesised on the fly (Karplus–Strong), so the bundle
   carries no audio assets.
 - **Offline.** A service worker caches the shell after the first visit.
@@ -77,7 +79,7 @@ tones are written for this project. No GuitarTuna assets, code or WASM are used.
 ```bash
 npm install
 npm run dev       # http://localhost:5173
-npm test          # 66 unit tests
+npm test          # 107 unit tests
 npm run build     # type check + production bundle
 npm run preview   # serve the built app
 npm run icons     # regenerate the PNG icons from scripts/make-icons.mjs
@@ -97,18 +99,38 @@ before gzip.
 | `src/tuner/engine.ts` | String matching, smoothing, latching. Pure, fully tested. |
 | `src/audio/mic.ts` | Microphone capture and worker wiring. |
 | `src/audio/tone.ts` | Karplus–Strong reference tones. |
-| `src/ui/` | Needle, string buttons, tuning select. |
+| `src/ui/` | Needle, string buttons, tuning select, concert-pitch panel. |
 | `src/data/tunings.json` | The tuning catalogue. Add a preset here. |
 
 ## Accuracy
 
-The detector is exact to well under a cent on a stationary tone. A real plucked
-string is not stationary — the attack and the faster decay of high harmonics
-move the estimate by about a cent on the low strings for the first two analysis
-frames after the pluck, then it settles. One cent is far below the ~5 cent
-threshold where a listener hears a string as out of tune.
+`test/realistic.test.ts` is the honest test. It does not use clean tones: it
+synthesises a stiff steel string, where partial *n* sits at
+`n·f₀·√(1 + B·n²)` instead of `n·f₀`, with a pluck-position comb and room noise.
+Every one of the 130 open strings across all 22 presets is analysed.
 
-The in-tune window is ±15 cents, matching how most hardware tuners behave.
+Measured on that model:
+
+| | Result |
+|---|---|
+| Steady-state pitch, all 130 strings | within **0.43 cents** (B = 4e-5) |
+| Steady-state pitch, four times stiffer | within **0.83 cents** |
+| Detector clarity | **0.998 – 0.9999** (engine gate is 0.75) |
+| Wrong string claimed | never |
+
+Two honest caveats:
+
+- **The first window after a pluck reads sharp.** The attack ramp inside the
+  window moves the estimate by 3.3 cents at E2 and 10.8 cents at F#1. It clears
+  within one window (about 85 ms) and never crosses the ±15 cent in-tune window,
+  so it can neither claim the wrong string nor report a false "in tune".
+- **A synthesised string is not a recording.** It models the two properties that
+  break detectors — inharmonicity and a missing fundamental — but a real guitar
+  body adds resonances this does not capture.
+
+Reference tones are within **0.06 cents** of the requested pitch. They were up to
+9.6 cents sharp until the delay line was made fractional; `test/tone.test.ts`
+now holds them to one cent.
 
 ## Browser support
 

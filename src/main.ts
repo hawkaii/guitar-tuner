@@ -12,27 +12,20 @@ import {
   loadCatalog,
   type ResolvedTuning,
 } from './tuner/catalog';
-import { TunerEngine, type TunerOutput } from './tuner/engine';
+import { TunerEngine, EMPTY_OUTPUT, type TunerOutput } from './tuner/engine';
 import { midiToHz } from './tuner/notes';
 import { MicCapture, MicError } from './audio/mic';
 import { playReferenceTone, type ToneHandle } from './audio/tone';
 import { Needle } from './ui/needle';
 import { StringRow } from './ui/strings';
 import { buildTuningSelect, rememberTuningId, restoreTuningId } from './ui/select';
+import { Calibration, rememberA4, restoreA4 } from './ui/calibration';
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
   if (!node) throw new Error(`Missing element #${id}`);
   return node as T;
 }
-
-const storage = (() => {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-})();
 
 const catalog = loadCatalog();
 const select = el<HTMLSelectElement>('tuning');
@@ -49,15 +42,36 @@ const startButton = el<HTMLButtonElement>('start');
 buildTuningSelect(select, catalog);
 
 let current: ResolvedTuning =
-  catalog.find((tuning) => tuning.id === restoreTuningId(catalog, storage)) ?? catalog[0];
+  catalog.find((tuning) => tuning.id === restoreTuningId(catalog)) ?? catalog[0];
 select.value = current.id;
 
-const engine = new TunerEngine({ tuning: current });
+let a4 = restoreA4();
+const engine = new TunerEngine({ tuning: current, a4 });
 const needle = new Needle(el('needle-arm'));
 const strings = new StringRow(el('strings'), (index) => playString(index));
 const mic = new MicCapture();
 
 strings.render(current);
+
+const calibrationElements = {
+  chip: el<HTMLButtonElement>('a4-chip'),
+  chipValue: el('a4-value'),
+  panel: el('a4-panel'),
+  readout: el<HTMLOutputElement>('a4-readout'),
+};
+
+new Calibration({
+  ...calibrationElements,
+  initial: a4,
+  onChange: (hz) => {
+    a4 = hz;
+    engine.setA4(hz);
+    rememberA4(hz);
+    // The old reading was measured against the old mapping; clear it until
+    // the next frame arrives.
+    render(EMPTY_OUTPUT);
+  },
+});
 
 let toneContext: AudioContext | null = null;
 let tone: ToneHandle | null = null;
@@ -81,7 +95,7 @@ function playString(index: number): void {
   const context = getToneContext();
   if (!context) return;
   tone?.stop();
-  tone = playReferenceTone(context, midiToHz(midi), 0.4);
+  tone = playReferenceTone(context, midiToHz(midi, a4), 0.4);
 }
 
 function applyConfig(): void {
@@ -157,7 +171,7 @@ select.addEventListener('change', () => {
   needle.setCents(null);
   needle.setTuned(false);
   applyConfig();
-  rememberTuningId(storage, next.id);
+  rememberTuningId(next.id);
 });
 
 async function start(): Promise<void> {

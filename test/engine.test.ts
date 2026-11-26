@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadCatalog, resolveTuning } from '../src/tuner/catalog';
-import { TunerEngine } from '../src/tuner/engine';
+import { A4_MAX, A4_MIN, TunerEngine } from '../src/tuner/engine';
 import { midiToHz } from '../src/tuner/notes';
 
 const catalog = loadCatalog();
@@ -198,5 +198,71 @@ describe('setTuning', () => {
     expect(output.stringIndices).toEqual([0]);
     expect(output.targetLabel).toBe('D2');
     expect(output.inTune).toBe(false);
+  });
+});
+
+describe('concert pitch', () => {
+  it('defaults to A4 = 440', () => {
+    const engine = new TunerEngine({ tuning: standard });
+    expect(engine.getA4()).toBe(440);
+  });
+
+  it('moves the targets with the calibration', () => {
+    const engine = new TunerEngine({ tuning: standard, a4: 442 });
+    // E2 at A4 = 442 is 82.78 Hz, and must read as zero cents.
+    const output = engine.update({ hz: midiToHz(40, 442), clarity: CLEAR }, 0);
+    expect(output.targetLabel).toBe('E2');
+    expect(output.cents).toBeCloseTo(0, 3);
+  });
+
+  it('reads a 440 Hz reference as flat when A4 is raised', () => {
+    const engine = new TunerEngine({ tuning: standard, a4: 445 });
+    const output = engine.update({ hz: midiToHz(40, 440), clarity: CLEAR }, 0);
+    expect(output.cents).toBeCloseTo(-19.56, 1);
+  });
+
+  it('reads a 440 Hz reference as sharp when A4 is lowered', () => {
+    const engine = new TunerEngine({ tuning: standard, a4: 432 });
+    const output = engine.update({ hz: midiToHz(40, 440), clarity: CLEAR }, 0);
+    expect(output.cents).toBeCloseTo(31.77, 1);
+  });
+
+  it('clears the reading when the calibration changes', () => {
+    const engine = new TunerEngine({ tuning: standard });
+    for (let frame = 0; frame < 6; frame++) {
+      engine.update({ hz: midiToHz(40), clarity: CLEAR }, frame * 45);
+    }
+    engine.setA4(442);
+    expect(engine.getA4()).toBe(442);
+
+    const cleared = engine.update(null, 10_000);
+    expect(cleared.cents).toBeNull();
+    expect(cleared.inTune).toBe(false);
+    expect(cleared.heard).toBe(false);
+  });
+
+  it('clamps to a usable range and ignores nonsense', () => {
+    const engine = new TunerEngine({ tuning: standard });
+    engine.setA4(400);
+    expect(engine.getA4()).toBe(A4_MIN);
+    engine.setA4(500);
+    expect(engine.getA4()).toBe(A4_MAX);
+    engine.setA4(Number.NaN);
+    expect(engine.getA4()).toBe(A4_MAX);
+  });
+
+  it('rounds to whole hertz', () => {
+    const engine = new TunerEngine({ tuning: standard });
+    engine.setA4(441.6);
+    expect(engine.getA4()).toBe(442);
+  });
+
+  it('does not disturb the reading when the value is unchanged', () => {
+    const engine = new TunerEngine({ tuning: standard });
+    engine.update({ hz: midiToHz(40), clarity: CLEAR }, 0);
+    engine.setA4(440);
+    const output = engine.update({ hz: midiToHz(40), clarity: CLEAR }, 45);
+    expect(output.heard).toBe(true);
+    expect(output.targetLabel).toBe('E2');
   });
 });

@@ -3,6 +3,7 @@
  */
 
 import { CATEGORY_LABELS, groupByCategory, type ResolvedTuning } from '../tuner/catalog';
+import { readSetting, writeSetting } from './storage';
 
 export const STORAGE_KEY = 'guitar-tuner:tuning';
 export const DEFAULT_TUNING_ID = 'standard';
@@ -26,23 +27,14 @@ export function buildTuningSelect(
   }
 }
 
-export function restoreTuningId(catalog: ResolvedTuning[], storage: Storage | null): string {
-  let stored: string | null = null;
-  try {
-    stored = storage?.getItem(STORAGE_KEY) ?? null;
-  } catch {
-    stored = null;
-  }
+export function restoreTuningId(catalog: ResolvedTuning[]): string {
+  const stored = readSetting(STORAGE_KEY);
   if (stored && catalog.some((tuning) => tuning.id === stored)) return stored;
   return catalog.some((tuning) => tuning.id === DEFAULT_TUNING_ID)
     ? DEFAULT_TUNING_ID
     : catalog[0]?.id ?? '';
 }
 
-export function rememberTuningId(storage: Storage | null, id: string): void {
-  try {
-    storage?.setItem(STORAGE_KEY, id);
-  } catch {
-    // Private mode or a full quota: the choice simply is not remembered.
-  }
+export function rememberTuningId(id: string): void {
+  writeSetting(STORAGE_KEY, id);
 }

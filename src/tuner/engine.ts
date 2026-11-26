@@ -69,6 +69,14 @@ const DEFAULTS = {
   silenceMs: 1000,
 } as const;
 
+/**
+ * Concert pitch bounds. Below 415 the low strings of a down-tuned guitar stop
+ * fitting the detector's search range; above 466 nothing musical changes.
+ */
+export const A4_MIN = 415;
+export const A4_MAX = 466;
+export const A4_DEFAULT = DEFAULTS.a4;
+
 export const EMPTY_OUTPUT: TunerOutput = Object.freeze({
   heard: false,
   hz: null,
@@ -92,7 +100,7 @@ function median(values: number[]): number {
 
 export class TunerEngine {
   private tuning: ResolvedTuning;
-  private readonly a4: number;
+  private a4: number;
   private readonly inTuneCents: number;
   private readonly minClarity: number;
   private readonly maxDistanceCents: number;
@@ -128,6 +136,22 @@ export class TunerEngine {
 
   getTuning(): ResolvedTuning {
     return this.tuning;
+  }
+
+  getA4(): number {
+    return this.a4;
+  }
+
+  /**
+   * Change concert pitch. Every stored cent value was measured against the old
+   * mapping, so the reading is cleared rather than reinterpreted.
+   */
+  setA4(hz: number): void {
+    if (!Number.isFinite(hz)) return;
+    const next = Math.round(Math.min(A4_MAX, Math.max(A4_MIN, hz)));
+    if (next === this.a4) return;
+    this.a4 = next;
+    this.reset();
   }
 
   reset(): void {

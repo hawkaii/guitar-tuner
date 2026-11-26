@@ -59,10 +59,35 @@
           </div>
         </div>
 
-        <p class="readout">
+        <div class="readout">
           <span id="hz">—</span>
           <span id="cents"></span>
-        </p>
+          <button
+            type="button"
+            class="calibration-chip"
+            id="a4-chip"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+            aria-controls="a4-panel"
+            aria-label="Concert pitch"
+          >
+            A4&nbsp;<span id="a4-value">440</span>
+          </button>
+
+          <div class="calibration-panel" id="a4-panel" role="dialog" aria-label="Concert pitch" hidden>
+            <p class="calibration-head">Concert pitch</p>
+            <div class="calibration-stepper">
+              <button type="button" data-step="-1" aria-label="Lower concert pitch">−</button>
+              <output id="a4-readout" for="a4-chip">440 Hz</output>
+              <button type="button" data-step="1" aria-label="Raise concert pitch">+</button>
+            </div>
+            <div class="calibration-presets">
+              <button type="button" data-hz="432">432</button>
+              <button type="button" data-hz="440">440</button>
+              <button type="button" data-hz="442">442</button>
+            </div>
+          </div>
+        </div>
       </main>
 
       <footer class="strings" id="strings" aria-label="Strings"></footer>
