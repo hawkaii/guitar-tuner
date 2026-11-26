@@ -1,0 +1,29 @@
+[
+  { "id": "standard", "name": "Standard E", "category": "standard", "notes": ["E2", "A2", "D3", "G3", "B3", "E4"] },
+  { "id": "half-step-down", "name": "Half step down", "category": "standard", "notes": ["D#2", "G#2", "C#3", "F#3", "A#3", "D#4"] },
+  { "id": "full-step-down", "name": "Full step down", "category": "standard", "notes": ["D2", "G2", "C3", "F3", "A3", "D4"] },
+  { "id": "nashville", "name": "Nashville (high strung)", "category": "standard", "notes": ["E3", "A3", "D4", "G4", "B3", "E4"] },
+  { "id": "baritone", "name": "Baritone", "category": "standard", "notes": ["B1", "E2", "A2", "D3", "F#3", "B3"] },
+
+  { "id": "drop-d", "name": "Drop D", "category": "drop", "notes": ["D2", "A2", "D3", "G3", "B3", "E4"] },
+  { "id": "drop-db", "name": "Drop D flat", "category": "drop", "notes": ["C#2", "G#2", "C#3", "F#3", "A#3", "D#4"] },
+  { "id": "drop-c", "name": "Drop C", "category": "drop", "notes": ["C2", "G2", "C3", "F3", "A3", "D4"] },
+  { "id": "drop-b", "name": "Drop B", "category": "drop", "notes": ["B1", "F#2", "B2", "E3", "G#3", "C#4"] },
+  { "id": "drop-asharp", "name": "Drop A sharp", "category": "drop", "notes": ["A#1", "F2", "A#2", "D#3", "G3", "C4"] },
+  { "id": "drop-a", "name": "Drop A", "category": "drop", "notes": ["A1", "E2", "A2", "D3", "G3", "B3"] },
+  { "id": "double-drop-d", "name": "Double Drop D", "category": "drop", "notes": ["D2", "A2", "D3", "G3", "B3", "D4"] },
+
+  { "id": "open-g", "name": "Open G", "category": "open", "notes": ["D2", "G2", "D3", "G3", "B3", "D4"] },
+  { "id": "open-d", "name": "Open D", "category": "open", "notes": ["D2", "A2", "D3", "F#3", "A3", "D4"] },
+  { "id": "open-e", "name": "Open E", "category": "open", "notes": ["E2", "B2", "E3", "G#3", "B3", "E4"] },
+  { "id": "open-a", "name": "Open A", "category": "open", "notes": ["E2", "A2", "C#3", "E3", "A3", "E4"] },
+  { "id": "open-c", "name": "Open C", "category": "open", "notes": ["C2", "G2", "C3", "G3", "C4", "E4"] },
+
+  { "id": "dadgad", "name": "DADGAD", "category": "modal", "notes": ["D2", "A2", "D3", "G3", "A3", "D4"] },
+
+  { "id": "seven-standard", "name": "7-string standard", "category": "extended", "notes": ["B1", "E2", "A2", "D3", "G3", "B3", "E4"] },
+  { "id": "seven-drop-a", "name": "7-string Drop A", "category": "extended", "notes": ["A1", "E2", "A2", "D3", "G3", "B3", "E4"] },
+  { "id": "eight-standard", "name": "8-string standard", "category": "extended", "notes": ["F#1", "B1", "E2", "A2", "D3", "G3", "B3", "E4"] },
+
+  { "id": "chromatic", "name": "Chromatic", "category": "other", "notes": [] }
+]
