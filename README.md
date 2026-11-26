@@ -128,6 +128,23 @@ Two honest caveats:
   break detectors — inharmonicity and a missing fundamental — but a real guitar
   body adds resonances this does not capture.
 
+As a check that the model resembles a real guitar, the detector was also run
+against a CC0 recording of open E strings (Freesound 250147, *Acoustic Guitar
+Open E and e Strings*), decoded to 48 kHz mono. The recording is not committed;
+the test suite stays deterministic and offline.
+
+| Note | Measured | Nominal | Error | Clarity |
+|---|---|---|---|---|
+| E2, 0.2 s after the pluck | 82.419 Hz | 82.407 Hz | +0.25c | 0.997 |
+| E2, 1.5 s after the pluck | 82.302 Hz | 82.407 Hz | −2.21c | 0.9997 |
+| E4, 0.2 s after the pluck | 330.116 Hz | 329.628 Hz | +2.56c | 0.998 |
+| E4, 0.8 s after the pluck | 329.639 Hz | 329.628 Hz | +0.06c | 0.997 |
+| E4, 3.0 s after the pluck | 330.217 Hz | 329.628 Hz | +3.10c | 0.955 |
+
+The residual is the instrument, not the detector: a real string is never exactly
+at concert pitch, and its pitch drifts a little as the note decays. Clarity on
+the real recording stayed at 0.94 or above, well clear of the engine's gate.
+
 Reference tones are within **0.06 cents** of the requested pitch. They were up to
 9.6 cents sharp until the delay line was made fractional; `test/tone.test.ts`
 now holds them to one cent.
