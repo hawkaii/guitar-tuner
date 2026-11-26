@@ -33,17 +33,11 @@ describe('string matching', () => {
   });
 
   it('signs cents positive when sharp and negative when flat', () => {
-    const engine = new TunerEngine({ tuning: standard });
-    let sharp = engine.update({ hz: detuned(45, 30), clarity: CLEAR }, 0);
-    sharp = engine.update({ hz: detuned(45, 30), clarity: CLEAR }, 45);
-    sharp = engine.update({ hz: detuned(45, 30), clarity: CLEAR }, 90);
-    expect(sharp.cents).toBeCloseTo(30, 0);
+    const sharp = new TunerEngine({ tuning: standard });
+    expect(sharp.update({ hz: detuned(45, 30), clarity: CLEAR }, 0).cents).toBeCloseTo(30, 6);
 
-    const other = new TunerEngine({ tuning: standard });
-    let flat = other.update({ hz: detuned(45, -30), clarity: CLEAR }, 0);
-    flat = other.update({ hz: detuned(45, -30), clarity: CLEAR }, 45);
-    flat = other.update({ hz: detuned(45, -30), clarity: CLEAR }, 90);
-    expect(flat.cents).toBeCloseTo(-30, 0);
+    const flat = new TunerEngine({ tuning: standard });
+    expect(flat.update({ hz: detuned(45, -30), clarity: CLEAR }, 0).cents).toBeCloseTo(-30, 6);
   });
 
   it('claims no string when the note is outside the tuning', () => {
@@ -89,70 +83,62 @@ describe('in-tune latch', () => {
     expect(engine.update({ hz: midiToHz(40), clarity: CLEAR }, 0).inTune).toBe(false);
   });
 
-  it('reports in tune after a full window of good frames', () => {
+  it('reports in tune after about half a second of good frames', () => {
+    // alpha 0.35 crosses the 0.9 threshold on the sixth frame, which is half a
+    // second at the 85 ms analysis cadence.
     const engine = new TunerEngine({ tuning: standard });
     let output = engine.update({ hz: midiToHz(40), clarity: CLEAR }, 0);
-    for (let frame = 1; frame < 5; frame++) {
-      output = engine.update({ hz: midiToHz(40), clarity: CLEAR }, frame * 45);
+    for (let frame = 1; frame < 6; frame++) {
+      output = engine.update({ hz: midiToHz(40), clarity: CLEAR }, frame * 85);
+      if (frame < 5) expect(output.inTune).toBe(false);
     }
     expect(output.inTune).toBe(true);
-    expect(output.cents).toBeCloseTo(0, 3);
+    expect(output.cents).toBeCloseTo(0, 6);
   });
 
   it('refuses to report in tune outside the window', () => {
     const engine = new TunerEngine({ tuning: standard });
     let output = engine.update({ hz: detuned(40, 40), clarity: CLEAR }, 0);
     for (let frame = 1; frame < 10; frame++) {
-      output = engine.update({ hz: detuned(40, 40), clarity: CLEAR }, frame * 45);
+      output = engine.update({ hz: detuned(40, 40), clarity: CLEAR }, frame * 85);
     }
     expect(output.inTune).toBe(false);
   });
 
-  it('drops out of tune within a few frames', () => {
+  it('drops out of tune on the first bad frame', () => {
     const engine = new TunerEngine({ tuning: standard });
-    for (let frame = 0; frame < 6; frame++) {
-      engine.update({ hz: midiToHz(40), clarity: CLEAR }, frame * 45);
+    for (let frame = 0; frame < 8; frame++) {
+      engine.update({ hz: midiToHz(40), clarity: CLEAR }, frame * 85);
     }
-    let output = engine.update({ hz: detuned(40, 60), clarity: CLEAR }, 6 * 45);
-    output = engine.update({ hz: detuned(40, 60), clarity: CLEAR }, 7 * 45);
-    output = engine.update({ hz: detuned(40, 60), clarity: CLEAR }, 8 * 45);
+    const output = engine.update({ hz: detuned(40, 60), clarity: CLEAR }, 8 * 85);
     expect(output.inTune).toBe(false);
   });
 
   it('resets the latch when the string changes', () => {
     const engine = new TunerEngine({ tuning: standard });
-    for (let frame = 0; frame < 6; frame++) {
-      engine.update({ hz: midiToHz(40), clarity: CLEAR }, frame * 45);
+    for (let frame = 0; frame < 8; frame++) {
+      engine.update({ hz: midiToHz(40), clarity: CLEAR }, frame * 85);
     }
-    const output = engine.update({ hz: midiToHz(45), clarity: CLEAR }, 7 * 45);
+    const output = engine.update({ hz: midiToHz(45), clarity: CLEAR }, 9 * 85);
     expect(output.inTune).toBe(false);
     expect(output.stringIndices).toEqual([1]);
   });
 });
 
-describe('smoothing', () => {
-  it('holds a 1-cent deadband so the needle does not twitch', () => {
+describe('raw reading', () => {
+  it('reports the measured cents on the very first frame', () => {
     const engine = new TunerEngine({ tuning: standard });
-    const first = engine.update({ hz: detuned(40, 0.4), clarity: CLEAR }, 0);
-    const second = engine.update({ hz: detuned(40, 1.0), clarity: CLEAR }, 45);
-    expect(second.cents).toBe(first.cents);
+    expect(engine.update({ hz: detuned(40, 12), clarity: CLEAR }, 0).cents).toBeCloseTo(12, 6);
   });
 
-  it('follows a real change', () => {
-    const engine = new TunerEngine({ tuning: standard });
-    engine.update({ hz: detuned(40, 0), clarity: CLEAR }, 0);
-    engine.update({ hz: detuned(40, 12), clarity: CLEAR }, 45);
-    const output = engine.update({ hz: detuned(40, 12), clarity: CLEAR }, 90);
-    expect(output.cents).toBeCloseTo(12, 0);
-  });
-
-  it('uses the median so one bad frame is ignored', () => {
+  it('does not smooth a single stray frame away', () => {
+    // Deliberate. At one pixel per cent a stray frame is a stray pixel, and
+    // the calibration cost is that averaging would add visible lag instead.
     const engine = new TunerEngine({ tuning: standard });
     engine.update({ hz: detuned(40, 10), clarity: CLEAR }, 0);
-    engine.update({ hz: detuned(40, 10), clarity: CLEAR }, 45);
-    const output = engine.update({ hz: detuned(40, 90), clarity: CLEAR }, 90);
-    // 90 cents from E2 is still nearest to E2; the median of [10, 10, 90] is 10.
-    expect(output.cents).toBeCloseTo(10, 0);
+    engine.update({ hz: detuned(40, 10), clarity: CLEAR }, 85);
+    const output = engine.update({ hz: detuned(40, 42), clarity: CLEAR }, 170);
+    expect(output.cents).toBeCloseTo(42, 6);
   });
 });
 

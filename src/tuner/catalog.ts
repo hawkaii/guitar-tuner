@@ -86,7 +86,7 @@ function highestTarget(tuning: ResolvedTuning): number {
  *
  * Six cycles is the point where YIN stays stable; below that the period
  * estimate starts to slip an octave. 4096 at 48 kHz is 85 ms, which is what
- * makes the needle feel immediate, so we only grow the window when the tuning
+ * makes the reading feel immediate, so we only grow the window when the tuning
  * genuinely needs it. The 16384 ceiling only comes into play for a very low
  * tuning on a device running at 96 kHz.
  */

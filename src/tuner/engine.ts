@@ -1,17 +1,15 @@
 /**
  * Turns a stream of pitch readings into what the UI should show.
  *
- * This module is pure: it has no DOM, no timers and no audio. `update()` takes
- * a reading and a timestamp, so every behaviour below is testable.
+ * Pure: no DOM, no timers, no audio. `update()` takes a reading and a
+ * timestamp, so every behaviour below is testable.
  *
- * Rules, in order:
- *   - a reading must be clear enough to trust;
- *   - the nearest target note in the selected tuning wins;
- *   - if the nearest target is more than `maxDistanceCents` away, no string is
- *     claimed (the note is outside the tuning);
- *   - cents are smoothed with a median, then a 1-cent deadband;
- *   - "in tune" latches over several frames so it does not flicker;
- *   - after `silenceMs` without a note, everything resets.
+ * The displayed cents are deliberately raw. A plucked string measures to about
+ * a third of a cent per frame, and the gauge maps 200 cents to 200 px, so one
+ * frame of noise is a third of a pixel. Smoothing here would only add lag.
+ *
+ * The one filtered value is the in-tune decision: a running ratio instead of a
+ * per-frame flag, so the checkmark cannot flicker on a single stray frame.
  */
 
 import { hzToMidi, midiToNote } from './notes';
@@ -25,18 +23,16 @@ export interface Reading {
 export interface EngineOptions {
   tuning: ResolvedTuning;
   a4?: number;
-  /** |cents| at or below this counts as in tune. */
+  /** |cents| at or below this counts as an in-tune frame. */
   inTuneCents?: number;
   /** Readings below this clarity are ignored. */
   minClarity?: number;
   /** Beyond this distance from every target, no string is claimed. */
   maxDistanceCents?: number;
-  /** Median window length for cents. */
-  smoothing?: number;
-  /** Frames kept in the in-tune latch. */
-  latchFrames?: number;
-  /** Fraction of latched frames that must be in tune. */
-  latchRatio?: number;
+  /** Weight of the newest frame in the in-tune ratio. */
+  ratioAlpha?: number;
+  /** In tune when the ratio exceeds this. */
+  inTuneThreshold?: number;
   /** Silence, in ms, before the reading is cleared. */
   silenceMs?: number;
 }
@@ -46,9 +42,11 @@ export interface TunerOutput {
   heard: boolean;
   hz: number | null;
   clarity: number;
-  /** Smoothed distance from the target, in cents. Positive is sharp. */
+  /** Distance from the target, in cents. Positive is sharp. */
   cents: number | null;
   inTune: boolean;
+  /** Running fraction of recent frames that were in tune. */
+  inTuneRatio: number;
   /** Every string index that shares the matched target. */
   stringIndices: number[];
   targetMidi: number | null;
@@ -60,14 +58,29 @@ export interface TunerOutput {
 
 const DEFAULTS = {
   a4: 440,
-  inTuneCents: 15,
+  inTuneCents: 5,
   minClarity: 0.75,
   maxDistanceCents: 500,
-  smoothing: 3,
-  latchFrames: 5,
-  latchRatio: 0.7,
+  // 0.35 reaches the 0.9 threshold in six frames, about half a second at the
+  // 85 ms analysis cadence. It drops below the threshold on the first bad
+  // frame, so it leaves the green state immediately.
+  ratioAlpha: 0.35,
+  inTuneThreshold: 0.9,
   silenceMs: 1000,
 } as const;
+
+export const EMPTY_OUTPUT: TunerOutput = Object.freeze({
+  heard: false,
+  hz: null,
+  clarity: 0,
+  cents: null,
+  inTune: false,
+  inTuneRatio: 0,
+  stringIndices: [],
+  targetMidi: null,
+  targetLabel: null,
+  measuredLabel: null,
+});
 
 /**
  * Concert pitch bounds. Below 415 the low strings of a down-tuned guitar stop
@@ -77,41 +90,17 @@ export const A4_MIN = 415;
 export const A4_MAX = 466;
 export const A4_DEFAULT = DEFAULTS.a4;
 
-export const EMPTY_OUTPUT: TunerOutput = Object.freeze({
-  heard: false,
-  hz: null,
-  clarity: 0,
-  cents: null,
-  inTune: false,
-  stringIndices: [],
-  targetMidi: null,
-  targetLabel: null,
-  measuredLabel: null,
-});
-
-/** A 1-cent band the needle may sit inside without moving. */
-const DEADBAND_CENTS = 1;
-
-function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = sorted.length >> 1;
-  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
-}
-
 export class TunerEngine {
   private tuning: ResolvedTuning;
   private a4: number;
   private readonly inTuneCents: number;
   private readonly minClarity: number;
   private readonly maxDistanceCents: number;
-  private readonly smoothing: number;
-  private readonly latchFrames: number;
-  private readonly latchRatio: number;
+  private readonly ratioAlpha: number;
+  private readonly inTuneThreshold: number;
   private readonly silenceMs: number;
 
-  private recent: number[] = [];
-  private latch: boolean[] = [];
-  private displayed: number | null = null;
+  private ratio = 0;
   private lastHeard = Number.NEGATIVE_INFINITY;
   private last: TunerOutput = EMPTY_OUTPUT;
   private lastString: string | null = null;
@@ -122,9 +111,8 @@ export class TunerEngine {
     this.inTuneCents = options.inTuneCents ?? DEFAULTS.inTuneCents;
     this.minClarity = options.minClarity ?? DEFAULTS.minClarity;
     this.maxDistanceCents = options.maxDistanceCents ?? DEFAULTS.maxDistanceCents;
-    this.smoothing = Math.max(1, options.smoothing ?? DEFAULTS.smoothing);
-    this.latchFrames = Math.max(1, options.latchFrames ?? DEFAULTS.latchFrames);
-    this.latchRatio = options.latchRatio ?? DEFAULTS.latchRatio;
+    this.ratioAlpha = options.ratioAlpha ?? DEFAULTS.ratioAlpha;
+    this.inTuneThreshold = options.inTuneThreshold ?? DEFAULTS.inTuneThreshold;
     this.silenceMs = options.silenceMs ?? DEFAULTS.silenceMs;
   }
 
@@ -155,9 +143,7 @@ export class TunerEngine {
   }
 
   reset(): void {
-    this.recent = [];
-    this.latch = [];
-    this.displayed = null;
+    this.ratio = 0;
     this.lastHeard = Number.NEGATIVE_INFINITY;
     this.last = EMPTY_OUTPUT;
     this.lastString = null;
@@ -177,41 +163,26 @@ export class TunerEngine {
     const measuredMidi = hzToMidi(reading.hz, this.a4);
     const match = this.match(measuredMidi);
 
-    // A different string invalidates the history; the median must not blend
-    // the old string's cents with the new one's.
+    // A different string invalidates the ratio; agreement about the old string
+    // must not carry over to the new one.
     const key = match.stringIndices.join(',');
     if (key !== this.lastString) {
-      this.recent = [];
-      this.latch = [];
-      this.displayed = null;
+      this.ratio = 0;
       this.lastString = key;
     }
 
-    this.recent.push(match.cents);
-    if (this.recent.length > this.smoothing) this.recent.shift();
-
-    const smoothed = median(this.recent);
-    if (this.displayed === null || Math.abs(smoothed - this.displayed) >= DEADBAND_CENTS) {
-      this.displayed = smoothed;
-    }
-    const cents = this.displayed;
-
-    const frameInTune = Math.abs(cents) <= this.inTuneCents;
-    this.latch.push(frameInTune);
-    if (this.latch.length > this.latchFrames) this.latch.shift();
-    const inTuneCount = this.latch.reduce((sum, value) => sum + (value ? 1 : 0), 0);
-    // The window must be full before it can report "in tune", otherwise a
-    // single good frame would light up the display and flicker.
-    const inTune =
-      this.latch.length === this.latchFrames && inTuneCount / this.latch.length >= this.latchRatio;
+    const frameInTune = Math.abs(match.cents) <= this.inTuneCents;
+    this.ratio += this.ratioAlpha * ((frameInTune ? 1 : 0) - this.ratio);
+    const inTune = this.ratio > this.inTuneThreshold;
 
     const targetMidi = match.targetMidi;
     const output: TunerOutput = {
       heard: true,
       hz: reading.hz,
       clarity: reading.clarity,
-      cents,
+      cents: match.cents,
       inTune,
+      inTuneRatio: this.ratio,
       stringIndices: match.stringIndices,
       targetMidi,
       targetLabel: midiToNote(targetMidi).label,
@@ -226,7 +197,7 @@ export class TunerEngine {
       this.reset();
       return EMPTY_OUTPUT;
     }
-    // Inside the hold window the needle stays put but is marked as not heard,
+    // Inside the hold window the reading stays put but is marked as not heard,
     // so the UI can dim it without the value jumping.
     return { ...this.last, heard: false };
   }

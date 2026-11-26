@@ -1,7 +1,7 @@
 /**
  * Wires the audio pipeline, the matching engine and the DOM together.
- * Everything that decides *what to show* lives in the engine; this file only
- * moves values into elements.
+ * Everything that decides *what to show* lives in the engine and the gauge;
+ * this file only moves values between them.
  */
 
 import './styles.css';
@@ -16,7 +16,7 @@ import { TunerEngine, EMPTY_OUTPUT, type TunerOutput } from './tuner/engine';
 import { midiToHz } from './tuner/notes';
 import { MicCapture, MicError } from './audio/mic';
 import { playReferenceTone, type ToneHandle } from './audio/tone';
-import { Needle } from './ui/needle';
+import { Gauge } from './ui/gauge';
 import { StringRow } from './ui/strings';
 import { buildTuningSelect, rememberTuningId, restoreTuningId } from './ui/select';
 import { Calibration, rememberA4, restoreA4 } from './ui/calibration';
@@ -29,15 +29,14 @@ function el<T extends HTMLElement>(id: string): T {
 
 const catalog = loadCatalog();
 const select = el<HTMLSelectElement>('tuning');
-const bubble = el('bubble');
-const noteEl = el('note');
-const octaveEl = el('octave');
-const statusEl = el('status');
 const hzEl = el('hz');
-const centsEl = el('cents');
+const liveEl = el('live');
 const overlay = el('overlay');
 const overlayNote = el('overlay-note');
 const startButton = el<HTMLButtonElement>('start');
+
+const check = document.getElementById('puck-check');
+if (!check) throw new Error('Missing element #puck-check');
 
 buildTuningSelect(select, catalog);
 
@@ -47,21 +46,26 @@ select.value = current.id;
 
 let a4 = restoreA4();
 const engine = new TunerEngine({ tuning: current, a4 });
-const needle = new Needle(el('needle-arm'));
+const gauge = new Gauge({
+  root: el('gauge'),
+  arm: el('puck-arm'),
+  cents: el('puck-cents'),
+  check: check as unknown as SVGElement,
+  note: el('note'),
+  octave: el('octave'),
+  noteCircle: el('note-circle'),
+  hint: el('hint'),
+});
 const strings = new StringRow(el('strings'), (index) => playString(index));
 const mic = new MicCapture();
 
 strings.render(current);
 
-const calibrationElements = {
+new Calibration({
   chip: el<HTMLButtonElement>('a4-chip'),
   chipValue: el('a4-value'),
   panel: el('a4-panel'),
   readout: el<HTMLOutputElement>('a4-readout'),
-};
-
-new Calibration({
-  ...calibrationElements,
   initial: a4,
   onChange: (hz) => {
     a4 = hz;
@@ -105,57 +109,26 @@ function applyConfig(): void {
   });
 }
 
-function statusText(output: TunerOutput): string {
-  if (output.cents === null) return 'Play a string';
-  if (output.inTune) return 'In tune';
-  const rounded = Math.round(output.cents);
-  if (Math.abs(rounded) <= 15) {
-    return rounded > 0 ? 'Almost — a touch lower' : 'Almost — a touch higher';
-  }
-  return rounded > 0 ? 'Tune down' : 'Tune up';
-}
-
-let lastLabel: string | null = null;
-let lastStatus = '';
-
-function showNote(label: string | null): void {
-  if (label === lastLabel) return;
-  lastLabel = label;
-
-  const match = label ? /^([A-G]#?)(-?\d+)$/.exec(label) : null;
-  noteEl.textContent = match ? match[1] : '–';
-  octaveEl.textContent = match ? match[2] : '';
-
-  // Restart the pop animation. The forced reflow is once per note change,
-  // never per frame.
-  bubble.classList.remove('pop');
-  void bubble.offsetWidth;
-  bubble.classList.add('pop');
-}
+let lastLive = '';
 
 function render(output: TunerOutput): void {
-  const label = output.targetLabel ?? output.measuredLabel;
-  showNote(label);
-
-  needle.setCents(output.cents);
-  needle.setTuned(output.inTune);
-  needle.setHeard(output.heard);
-
+  gauge.render(output);
   strings.setActive(output.stringIndices, output.inTune);
-  bubble.classList.toggle('is-tuned', output.inTune);
-
-  const status = statusText(output);
-  if (status !== lastStatus) {
-    lastStatus = status;
-    statusEl.textContent = status;
-  }
-  statusEl.classList.toggle('is-tuned', output.inTune);
 
   hzEl.textContent = output.hz === null ? '—' : `${output.hz.toFixed(1)} Hz`;
-  centsEl.textContent =
+
+  // One short spoken message, and only when it changes.
+  const label = output.targetLabel ?? output.measuredLabel;
+  const message =
     output.cents === null
       ? ''
-      : `${output.cents >= 0 ? '+' : ''}${Math.round(output.cents)}¢`;
+      : `${output.inTune ? 'In tune' : output.cents > 0 ? 'Tune down' : 'Tune up'}${
+          label ? `. Target note ${label}` : ''
+        }`;
+  if (message !== lastLive) {
+    lastLive = message;
+    liveEl.textContent = message;
+  }
 }
 
 mic.onReading((reading) => {
@@ -168,8 +141,7 @@ select.addEventListener('change', () => {
   current = next;
   engine.setTuning(next);
   strings.render(next);
-  needle.setCents(null);
-  needle.setTuned(false);
+  render(EMPTY_OUTPUT);
   applyConfig();
   rememberTuningId(next.id);
 });

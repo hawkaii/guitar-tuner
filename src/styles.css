@@ -15,6 +15,8 @@
 
   --radius: 18px;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  /* Tailwind's ease-out, which is what GuitarTuna uses for the puck. */
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
 
   --font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
     sans-serif;
@@ -144,66 +146,145 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 18px;
+  gap: 22px;
   padding: 28px 0 12px;
 }
 
-.bubble {
+/* ---------- gauge ----------
+ * 200 cents of error maps to exactly 200 px of travel, so one cent is one
+ * pixel at any width. This is the whole reason the original feels calm.
+ */
+
+.gauge {
+  --unit: 3.125rem;
+  --ring: #e6edf3;
+
   position: relative;
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 2px;
-  width: 172px;
-  height: 172px;
-  border-radius: 50%;
-  background: radial-gradient(120% 120% at 50% 0%, #1d242d 0%, #11151b 68%);
-  box-shadow:
-    inset 0 0 0 1.5px var(--line),
-    0 26px 50px -28px #000;
-  transition:
-    box-shadow 220ms var(--ease),
-    background-color 220ms var(--ease);
+  display: grid;
+  width: 100%;
+  grid-template-columns: 1fr var(--unit) 1fr;
+  grid-template-rows: var(--unit) var(--unit);
+  column-gap: 1.5rem;
+  row-gap: 1.25rem;
+  align-items: center;
+  padding-bottom: 1rem;
 }
 
-.bubble::after {
-  content: '';
+.gauge.is-tuning {
+  --ring: var(--warn);
+}
+
+.gauge.is-tuned {
+  --ring: var(--accent);
+}
+
+.puck-arm {
+  grid-column: 2;
+  grid-row: 1;
+  transform: translateX(calc(var(--p, 0) * 12.5rem));
+  transition: transform 110ms var(--ease-out);
+  will-change: transform;
+  z-index: 2;
+}
+
+.puck {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--unit);
+  height: var(--unit);
+  border: 0.15rem solid var(--ring);
+  border-radius: 50%;
+  background: #22262c;
+  transition: border-color 40ms ease-out;
+}
+
+.puck-arrow {
   position: absolute;
-  inset: 14px;
-  border-radius: 50%;
-  border: 1px solid var(--line-soft);
-  opacity: 0.7;
+  left: 50%;
+  bottom: 0;
+  width: 0;
+  height: 0;
+  border-left: 0.3125rem solid transparent;
+  border-right: 0.3125rem solid transparent;
+  border-top: 0.625rem solid var(--ring);
+  transform: translate(-50%, 100%);
+  transition: border-top-color 40ms ease-out;
 }
 
-.bubble-note {
-  font-size: 68px;
-  font-weight: 640;
-  line-height: 172px;
-  letter-spacing: -0.03em;
+.puck-cents {
+  margin-top: 0.375rem;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1;
+  color: #fff;
   font-variant-numeric: tabular-nums;
+  transition: opacity 60ms ease-out;
 }
 
-.bubble-octave {
-  font-size: 26px;
-  font-weight: 550;
-  line-height: 172px;
-  color: var(--muted);
-  transition: color 220ms var(--ease);
-}
-
-.bubble.is-tuned {
-  background: radial-gradient(120% 120% at 50% 0%, #103027 0%, #0d1a17 68%);
-  box-shadow:
-    inset 0 0 0 1.5px var(--accent-deep),
-    0 0 46px -14px rgba(46, 230, 168, 0.5),
-    0 26px 50px -28px #000;
-}
-
-.bubble.is-tuned .bubble-octave {
+.puck-check {
+  position: absolute;
+  width: calc(var(--unit) * 0.71);
+  height: calc(var(--unit) * 0.71);
   color: var(--accent);
+  opacity: 0;
+  transition: opacity 60ms ease-out;
 }
 
-.bubble.pop {
+.puck-check.is-visible {
+  opacity: 1;
+}
+
+.gauge.is-tuned .puck-cents {
+  opacity: 0;
+}
+
+.gauge-line {
+  position: absolute;
+  left: 50%;
+  top: 1rem;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #3a4048;
+  transition: background-color 40ms ease-out;
+}
+
+.gauge.is-tuned .gauge-line {
+  background: var(--accent);
+}
+
+.note-circle {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: center;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--unit);
+  height: var(--unit);
+  border-radius: 50%;
+  background: #4a5058;
+  color: #fff;
+  font-size: calc(var(--unit) * 0.5);
+  font-weight: 700;
+  line-height: 1;
+  transition: opacity 160ms var(--ease), background-color 40ms ease-in-out;
+}
+
+.gauge.is-idle .note-circle {
+  opacity: 0.32;
+}
+
+.note-octave {
+  align-self: flex-end;
+  padding-bottom: 0.32em;
+  font-size: 0.58em;
+  font-weight: 700;
+}
+
+.note-circle.pop {
   animation: note-pop 180ms var(--ease);
 }
 
@@ -212,128 +293,37 @@ body {
     transform: scale(1);
   }
   42% {
-    transform: scale(1.055);
+    transform: scale(1.14);
   }
   100% {
     transform: scale(1);
   }
 }
 
-.status {
+.hint {
+  grid-row: 1;
   margin: 0;
-  min-height: 1.4em;
-  font-size: 17px;
-  font-weight: 550;
-  color: var(--muted);
-  text-align: center;
-  transition: color 180ms var(--ease);
+  padding: 0.5rem 1rem;
+  border-radius: 50px;
+  background: #3a3f46;
+  color: #fff;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
-.status.is-tuned {
-  color: var(--accent);
+.hint[hidden] {
+  display: none;
 }
 
-/* ---------- gauge ---------- */
-
-.gauge {
-  position: relative;
-  width: 100%;
-  height: 104px;
-  margin-top: 2px;
+.hint.is-down {
+  grid-column: 1;
+  justify-self: end;
 }
 
-.gauge-arm {
-  position: absolute;
-  inset: 0;
-  transform: translateX(calc(var(--p) * 50%));
-  transition:
-    transform 110ms var(--ease),
-    opacity 200ms var(--ease);
-  will-change: transform;
-  opacity: 0.35;
-}
-
-.gauge-arm.is-live {
-  opacity: 1;
-}
-
-.gauge-arm.is-live:not(.is-heard) {
-  opacity: 0.5;
-}
-
-.needle {
-  position: absolute;
-  left: 50%;
-  top: 2px;
-  width: 3.5px;
-  height: 58px;
-  margin-left: -1.75px;
-  border-radius: 2px;
-  background: linear-gradient(to bottom, rgba(238, 243, 248, 0.08), rgba(238, 243, 248, 0.9));
-  transition: background 200ms var(--ease), box-shadow 200ms var(--ease);
-}
-
-.needle-cap {
-  position: absolute;
-  bottom: -5px;
-  left: 50%;
-  width: 11px;
-  height: 11px;
-  margin-left: -5.5px;
-  border-radius: 50%;
-  background: var(--text);
-  transition: background-color 200ms var(--ease), box-shadow 200ms var(--ease);
-}
-
-.gauge-arm.is-tuned .needle {
-  background: linear-gradient(to bottom, rgba(46, 230, 168, 0.1), var(--accent));
-  box-shadow: 0 0 14px -2px rgba(46, 230, 168, 0.6);
-}
-
-.gauge-arm.is-tuned .needle-cap {
-  background: var(--accent);
-  box-shadow: 0 0 16px 0 rgba(46, 230, 168, 0.7);
-}
-
-.gauge-track {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 60px;
-  height: 3px;
-  border-radius: 2px;
-  background: #2b333d;
-}
-
-.tick {
-  position: absolute;
-  top: -7px;
-  width: 1px;
-  height: 17px;
-  background: #46525f;
-}
-
-.tick-major {
-  top: -11px;
-  height: 25px;
-  background: #6b7785;
-}
-
-.gauge-labels {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 76px;
-  display: flex;
-  justify-content: space-between;
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.02em;
-  color: #56616d;
-}
-
-.gauge-labels span:nth-child(2) {
-  color: #7c8794;
+.hint.is-up {
+  grid-column: 3;
+  justify-self: start;
 }
 
 /* ---------- readout ---------- */
@@ -350,13 +340,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.readout #cents {
-  min-width: 3.5ch;
-  color: #9aa5b1;
-}
-
 .calibration-chip {
-  margin-left: 2px;
   padding: 4px 9px;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -499,6 +483,8 @@ body {
 /* ---------- strings ---------- */
 
 .strings {
+  width: 100%;
+  margin-top: 0.75rem;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
@@ -663,34 +649,24 @@ body {
 
 /* ---------- responsive ---------- */
 
+@media (max-width: 400px) {
+  .gauge {
+    column-gap: 0.75rem;
+  }
+  .hint {
+    padding: 0.45rem 0.75rem;
+    font-size: 0.875rem;
+  }
+}
+
 @media (max-height: 680px) {
-  .bubble {
-    width: 138px;
-    height: 138px;
-  }
-  .bubble-note {
-    font-size: 54px;
-    line-height: 138px;
-  }
-  .bubble-octave {
-    font-size: 21px;
-    line-height: 138px;
+  .gauge {
+    --unit: 2.75rem;
+    row-gap: 0.75rem;
   }
   .stage {
-    gap: 12px;
+    gap: 14px;
     padding-top: 16px;
-  }
-  .gauge {
-    height: 92px;
-  }
-  .needle {
-    height: 46px;
-  }
-  .gauge-track {
-    top: 48px;
-  }
-  .gauge-labels {
-    top: 64px;
   }
 }
 

@@ -34,34 +34,38 @@
       </header>
 
       <main class="stage">
-        <div class="bubble" id="bubble">
-          <span class="bubble-note" id="note">–</span>
-          <span class="bubble-octave" id="octave"></span>
-        </div>
+        <div class="gauge is-idle" id="gauge">
+          <p class="hint" id="hint" hidden>Tune up!</p>
 
-        <p class="status" id="status" role="status" aria-live="polite">Play a string</p>
+          <div class="puck-arm" id="puck-arm">
+            <div class="puck" id="puck">
+              <span class="puck-cents" id="puck-cents"></span>
+              <svg
+                class="puck-check"
+                id="puck-check"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4.5 12.5l4.5 4.5L19.5 6.5" />
+              </svg>
+              <span class="puck-arrow" aria-hidden="true"></span>
+            </div>
+          </div>
 
-        <div class="gauge">
-          <div class="gauge-arm" id="needle-arm">
-            <div class="needle"><span class="needle-cap"></span></div>
-          </div>
-          <div class="gauge-track" aria-hidden="true">
-            <span class="tick" style="left: 0%"></span>
-            <span class="tick" style="left: 25%"></span>
-            <span class="tick tick-major" style="left: 50%"></span>
-            <span class="tick" style="left: 75%"></span>
-            <span class="tick" style="left: 100%"></span>
-          </div>
-          <div class="gauge-labels" aria-hidden="true">
-            <span>-50</span>
-            <span>0</span>
-            <span>+50</span>
+          <div class="gauge-line" aria-hidden="true"></div>
+
+          <div class="note-circle" id="note-circle">
+            <span class="note-letter" id="note">–</span><sub class="note-octave" id="octave"></sub>
           </div>
         </div>
 
         <div class="readout">
           <span id="hz">—</span>
-          <span id="cents"></span>
           <button
             type="button"
             class="calibration-chip"
@@ -88,15 +92,17 @@
             </div>
           </div>
         </div>
-      </main>
 
-      <footer class="strings" id="strings" aria-label="Strings"></footer>
+        <p class="visually-hidden" id="live" role="status" aria-live="polite"></p>
+
+        <div class="strings" id="strings" aria-label="Strings"></div>
+      </main>
     </div>
 
     <div class="overlay" id="overlay">
       <div class="overlay-card">
         <h1>Guitar Tuner</h1>
-        <p class="lede">Pick a tuning, play a string, watch the needle.</p>
+        <p class="lede">Pick a tuning, play a string, watch the puck.</p>
         <button type="button" class="primary" id="start">Start tuning</button>
         <p class="fine" id="overlay-note">Your microphone is used only in this tab and never leaves your device.</p>
       </div>

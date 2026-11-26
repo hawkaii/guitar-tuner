@@ -24,8 +24,8 @@ export class MicError extends Error {
   }
 }
 
-/** Chunk size the worklet posts. Matches the worker's hop, so no re-buffering. */
-const CHUNK = 2048;
+/** Chunk size the worklet posts. One block per analysis, as GuitarTuna does. */
+const CHUNK = 4096;
 
 /**
  * 48 kHz is what the window sizes are designed around, and every current

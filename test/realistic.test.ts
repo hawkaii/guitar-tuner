@@ -114,8 +114,8 @@ describe('physically-modelled string', () => {
     const estimate = audition(tuning, 0)!;
 
     let output = engine.update({ hz: estimate.hz, clarity: estimate.clarity }, 0);
-    for (let frame = 1; frame < 5; frame++) {
-      output = engine.update({ hz: estimate.hz, clarity: estimate.clarity }, frame * 45);
+    for (let frame = 1; frame < 8; frame++) {
+      output = engine.update({ hz: estimate.hz, clarity: estimate.clarity }, frame * 85);
     }
     expect(output.inTune).toBe(true);
     expect(output.targetLabel).toBe('E2');

@@ -40,8 +40,9 @@ let fmin = 45;
 let fmax = 1400;
 let threshold = 0.15;
 
-/** Analysis cadence in samples. ~23 readings per second at 48 kHz. */
-const HOP = 2048;
+/** Analysis cadence in samples: one 4096-sample block, as GuitarTuna does.
+ *  That is 85 ms, 11.7 readings per second at 48 kHz. */
+const HOP = 4096;
 
 let ring = new Float32Array(windowSize);
 let writePos = 0;

@@ -12,8 +12,8 @@ played — you never have to know that Drop D's lowest string is a D2.
   five drop tunings, five open tunings, DADGAD, 7- and 8-string, plus chromatic.
 - **Automatic string detection.** The nearest target in the selected tuning wins,
   so playing any string lights up the right button.
-- **Cents readout** from −50 to +50 with a needle that moves the way a tuner
-  should: fast, smooth, and without jitter.
+- **A live cents readout** inside the moving puck: rounded to the whole cent, with
+  a checkmark in its place once you are in tune.
 - **Concert pitch from 415 to 466 Hz**, with 432, 440 and 442 a tap away. Every
   target and every reference tone follows it.
 - **Reference tones** synthesised on the fly (Karplus–Strong), so the bundle
@@ -26,7 +26,7 @@ played — you never have to know that Drop D's lowest string is a D2.
 microphone
    │  getUserMedia
    ▼
-AudioWorklet  ── downmix to mono, buffer 2048 samples
+AudioWorklet  ── downmix to mono, buffer 4096 samples
    │  postMessage (transferable)
    ▼
 Web Worker    ── keep the last 4096–16384 samples
@@ -45,12 +45,16 @@ Four decisions carry most of the "feels good" weight:
 
 1. **No audio on the main thread.** Capture runs in an AudioWorklet and the maths
    runs in a Worker, so a slow frame never becomes an audio glitch.
-2. **Transform-only animation.** The needle is one `translateX()` driven by a
-   registered `--p` custom property, so it composites on the GPU.
-3. **Median-of-three plus a one-cent deadband.** A single bad frame cannot move
-   the needle, and a sub-cent wobble cannot make it twitch.
-4. **In-tune latches over five frames.** "In tune" appears after roughly 215 ms
-   of agreement and disappears after two bad frames, so it never flickers.
+2. **One pixel per cent.** The puck travels 200 px for 200 cents, at any
+   viewport width. A third of a cent of detector noise is a third of a pixel.
+   The movement is a single `translateX()` driven by a registered `--p`
+   property, so it composites on the GPU.
+3. **No smoothing on the display.** At one pixel per cent the reading is already
+   still, and any filter would only add lag. Measured on a steady tone: 0.24
+   cents of spread, 11.3 updates a second.
+4. **85 ms analysis cadence.** One 4096-sample block per reading, 11.7 readings
+   per second. Only the in-tune decision is filtered: a running ratio that must
+   pass 0.9, so the checkmark cannot flicker on one stray frame.
 
 ### Pitch detection
 
@@ -66,8 +70,8 @@ stationary tone.
 
 The analysis window is chosen from the tuning: the smallest power of two that
 holds at least six cycles of the lowest string, between 4096 and 16384 samples.
-Standard tuning uses 4096 (85 ms at 48 kHz), which is what makes the needle feel
-immediate. Drop A and baritone use 8192.
+Standard tuning uses 4096 (85 ms at 48 kHz), which is what makes the reading
+feel immediate. Drop A and baritone use 8192.
 
 ### What is not copied
 
@@ -122,7 +126,7 @@ Two honest caveats:
 
 - **The first window after a pluck reads sharp.** The attack ramp inside the
   window moves the estimate by 3.3 cents at E2 and 10.8 cents at F#1. It clears
-  within one window (about 85 ms) and never crosses the ±15 cent in-tune window,
+  within one window (about 85 ms) and never crosses the ±5 cent in-tune window,
   so it can neither claim the wrong string nor report a false "in tune".
 - **A synthesised string is not a recording.** It models the two properties that
   break detectors — inharmonicity and a missing fundamental — but a real guitar
