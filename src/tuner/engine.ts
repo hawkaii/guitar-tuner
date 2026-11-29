@@ -29,6 +29,8 @@ export interface EngineOptions {
   minClarity?: number;
   /** Beyond this distance from every target, no string is claimed. */
   maxDistanceCents?: number;
+  /** In auto mode, how much closer another string must be before it takes over. */
+  switchMarginCents?: number;
   /** Weight of the newest frame in the in-tune ratio. */
   ratioAlpha?: number;
   /** In tune when the ratio exceeds this. */
@@ -49,6 +51,8 @@ export interface TunerOutput {
   inTuneRatio: number;
   /** Every string index that shares the matched target. */
   stringIndices: number[];
+  /** True when a single string is pinned by the player. */
+  locked: boolean;
   targetMidi: number | null;
   /** Note label of the target, e.g. "E2". */
   targetLabel: string | null;
@@ -61,6 +65,10 @@ const DEFAULTS = {
   inTuneCents: 5,
   minClarity: 0.75,
   maxDistanceCents: 500,
+  // Auto mode keeps the string it already has unless another is at least a
+  // semitone closer. Without this a reading on a string boundary flickers
+  // between two notes.
+  switchMarginCents: 100,
   // 0.35 reaches the 0.9 threshold in six frames, about half a second at the
   // 85 ms analysis cadence. It drops below the threshold on the first bad
   // frame, so it leaves the green state immediately.
@@ -77,6 +85,7 @@ export const EMPTY_OUTPUT: TunerOutput = Object.freeze({
   inTune: false,
   inTuneRatio: 0,
   stringIndices: [],
+  locked: false,
   targetMidi: null,
   targetLabel: null,
   measuredLabel: null,
@@ -96,6 +105,7 @@ export class TunerEngine {
   private readonly inTuneCents: number;
   private readonly minClarity: number;
   private readonly maxDistanceCents: number;
+  private readonly switchMarginCents: number;
   private readonly ratioAlpha: number;
   private readonly inTuneThreshold: number;
   private readonly silenceMs: number;
@@ -104,6 +114,10 @@ export class TunerEngine {
   private lastHeard = Number.NEGATIVE_INFINITY;
   private last: TunerOutput = EMPTY_OUTPUT;
   private lastString: string | null = null;
+  /** String index pinned by the player, or null in auto mode. */
+  private target: number | null = null;
+  /** Last string chosen in auto mode, used for the switch margin. */
+  private sticky: number | null = null;
 
   constructor(options: EngineOptions) {
     this.tuning = options.tuning;
@@ -111,6 +125,7 @@ export class TunerEngine {
     this.inTuneCents = options.inTuneCents ?? DEFAULTS.inTuneCents;
     this.minClarity = options.minClarity ?? DEFAULTS.minClarity;
     this.maxDistanceCents = options.maxDistanceCents ?? DEFAULTS.maxDistanceCents;
+    this.switchMarginCents = options.switchMarginCents ?? DEFAULTS.switchMarginCents;
     this.ratioAlpha = options.ratioAlpha ?? DEFAULTS.ratioAlpha;
     this.inTuneThreshold = options.inTuneThreshold ?? DEFAULTS.inTuneThreshold;
     this.silenceMs = options.silenceMs ?? DEFAULTS.silenceMs;
@@ -119,6 +134,9 @@ export class TunerEngine {
   setTuning(tuning: ResolvedTuning): void {
     if (tuning.id === this.tuning.id) return;
     this.tuning = tuning;
+    if (this.target !== null) {
+      this.target = Math.min(this.target, Math.max(0, tuning.midi.length - 1));
+    }
     this.reset();
   }
 
@@ -128,6 +146,27 @@ export class TunerEngine {
 
   getA4(): number {
     return this.a4;
+  }
+
+  /**
+   * Pin one string, or pass null for auto.
+   *
+   * A pinned string is measured against that target and nothing else, so the
+   * displayed note cannot change while the player tunes it. This is what
+   * GuitarTuna's string buttons do: they switch auto off and fix the target.
+   */
+  setTarget(index: number | null): void {
+    const last = this.tuning.midi.length - 1;
+    const next =
+      index === null ? null : Math.max(0, Math.min(last, Math.round(index)));
+    if (next === this.target) return;
+    this.target = next;
+    this.sticky = next;
+    this.reset();
+  }
+
+  getTarget(): number | null {
+    return this.target;
   }
 
   /**
@@ -147,6 +186,7 @@ export class TunerEngine {
     this.lastHeard = Number.NEGATIVE_INFINITY;
     this.last = EMPTY_OUTPUT;
     this.lastString = null;
+    this.sticky = this.target;
   }
 
   update(reading: Reading | null, now: number): TunerOutput {
@@ -184,6 +224,7 @@ export class TunerEngine {
       inTune,
       inTuneRatio: this.ratio,
       stringIndices: match.stringIndices,
+      locked: this.target !== null,
       targetMidi,
       targetLabel: midiToNote(targetMidi).label,
       measuredLabel: midiToNote(measuredMidi).label,
@@ -219,11 +260,41 @@ export class TunerEngine {
       };
     }
 
-    let bestDistance = Number.POSITIVE_INFINITY;
-    for (const target of targets) {
-      const distance = Math.abs(measuredMidi - target);
-      if (distance < bestDistance) bestDistance = distance;
+    // Pinned: measure against that string and nothing else.
+    if (this.target !== null) {
+      const targetMidi = targets[this.target];
+      const stringIndices: number[] = [];
+      targets.forEach((target, index) => {
+        if (target === targetMidi) stringIndices.push(index);
+      });
+      return {
+        stringIndices,
+        targetMidi,
+        cents: 100 * (measuredMidi - targetMidi),
+      };
     }
+
+    // Auto: nearest target, with a margin so a borderline reading cannot make
+    // the displayed note flicker between two strings.
+    let bestIndex = 0;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    targets.forEach((target, index) => {
+      const distance = Math.abs(measuredMidi - target);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestIndex = index;
+      }
+    });
+
+    const sticky = this.sticky;
+    if (sticky !== null && sticky >= 0 && sticky < targets.length) {
+      const stickyDistance = Math.abs(measuredMidi - targets[sticky]);
+      if (stickyDistance <= bestDistance + this.switchMarginCents / 100) {
+        bestIndex = sticky;
+        bestDistance = stickyDistance;
+      }
+    }
+    this.sticky = bestIndex;
 
     // The note is far outside this tuning: report it, but claim no string.
     if (bestDistance * 100 > this.maxDistanceCents) {
@@ -235,12 +306,11 @@ export class TunerEngine {
       };
     }
 
+    const targetMidi = targets[bestIndex];
     const stringIndices: number[] = [];
     targets.forEach((target, index) => {
-      if (Math.abs(measuredMidi - target) === bestDistance) stringIndices.push(index);
+      if (target === targetMidi) stringIndices.push(index);
     });
-
-    const targetMidi = targets[stringIndices[0]];
     return {
       stringIndices,
       targetMidi,

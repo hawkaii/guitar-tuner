@@ -150,6 +150,73 @@ body {
   padding: 28px 0 12px;
 }
 
+/* ---------- auto switch ---------- */
+
+.tuner-head {
+  width: 100%;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.auto-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  user-select: none;
+}
+
+.auto-input {
+  position: absolute;
+  right: 0;
+  width: 40px;
+  height: 24px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.auto-track {
+  position: relative;
+  display: block;
+  width: 40px;
+  height: 24px;
+  border-radius: 12px;
+  background: #3a4048;
+  cursor: pointer;
+  transition: background-color 200ms var(--ease);
+}
+
+.auto-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 200ms var(--ease);
+}
+
+.auto-input:checked + .auto-track {
+  background: var(--accent);
+}
+
+.auto-input:checked + .auto-track .auto-knob {
+  transform: translateX(16px);
+}
+
+.auto-input:focus-visible + .auto-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* ---------- gauge ----------
  * 200 cents of error maps to exactly 200 px of travel, so one cent is one
  * pixel at any width. This is the whole reason the original feels calm.

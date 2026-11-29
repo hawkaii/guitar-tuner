@@ -34,6 +34,7 @@ const liveEl = el('live');
 const overlay = el('overlay');
 const overlayNote = el('overlay-note');
 const startButton = el<HTMLButtonElement>('start');
+const autoSwitch = el<HTMLInputElement>('auto-switch');
 
 const check = document.getElementById('puck-check');
 if (!check) throw new Error('Missing element #puck-check');
@@ -56,10 +57,36 @@ const gauge = new Gauge({
   noteCircle: el('note-circle'),
   hint: el('hint'),
 });
-const strings = new StringRow(el('strings'), (index) => playString(index));
+const strings = new StringRow(el('strings'), (index) => selectString(index));
 const mic = new MicCapture();
 
+/** The pinned string, or null when auto picks it from the pitch. */
+let targetIndex: number | null = null;
+
 strings.render(current);
+
+function setAuto(next: boolean): void {
+  autoSwitch.checked = next;
+  autoSwitch.setAttribute('aria-checked', String(next));
+
+  // Auto off without a selection pins the first string, as the original does.
+  targetIndex = next ? null : (targetIndex ?? 0);
+
+  engine.setTarget(targetIndex);
+  render(EMPTY_OUTPUT);
+}
+
+function selectString(index: number): void {
+  playString(index);
+  targetIndex = index;
+  autoSwitch.checked = false;
+  autoSwitch.setAttribute('aria-checked', 'false');
+  engine.setTarget(index);
+  render(EMPTY_OUTPUT);
+  strings.setActive([index], false);
+}
+
+autoSwitch.addEventListener('change', () => setAuto(autoSwitch.checked));
 
 new Calibration({
   chip: el<HTMLButtonElement>('a4-chip'),
@@ -140,6 +167,10 @@ select.addEventListener('change', () => {
   if (!next) return;
   current = next;
   engine.setTuning(next);
+  if (targetIndex !== null) {
+    targetIndex = Math.min(targetIndex, next.midi.length - 1);
+    engine.setTarget(targetIndex);
+  }
   strings.render(next);
   render(EMPTY_OUTPUT);
   applyConfig();

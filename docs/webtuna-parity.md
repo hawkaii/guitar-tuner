@@ -1,0 +1,65 @@
+# WebTuna parity record
+
+What this branch copies from GuitarTuna's web tuner, how each fact was
+obtained, and what it deliberately does not copy.
+
+Observed on 2026-11-29 from `https://guitartuna.com/online-tuner` and its
+bundles (`2un0tag1y5x_5.js`, `tuner-processor.js`). Nothing here is derived
+from decompiled code.
+
+## Behaviour
+
+| Behaviour | GuitarTuna | Ours |
+|---|---|---|
+| Analysis block | 4096 samples, one analysis per block | same |
+| Update rate | 11.7 per second at 48 kHz | same (`HOP = 4096`) |
+| Auto mode | `auto` starts on; target `-1` means auto | same |
+| Selecting a string | `setAuto(false); setTarget(number)` | same |
+| Auto off with no selection | target becomes `0` | same |
+| Turning auto on | target resets to `-1` | same |
+| Target handling | target index is passed into the analyser | target index pins the match |
+| Nearest string | nearest target in the current tuning | same |
+| Cents display | `Math.round(TuningErrorCents)`, inside the puck | same |
+| Sharp/flat pill | `Tune down!` on the left, `Tune up!` on the right | same |
+| In-tune mark | checkmark replaces the number | same |
+| In-tune rule | `InTuneRatio > 0.9` | exponential ratio > 0.9 |
+| Puck travel | `translateX(cents/16 em)`, clamped ±12.5 em | `--p = cents/200`, ±200 px |
+| Puck animation | `transform 110ms cubic-bezier(0,0,0.2,1)` | same curve |
+| Colour transition | 40 ms | same |
+| Tuned strings | stay marked for the session | same, reset on tuning change |
+| Silence | hold 1 s, then reset | same |
+
+## What we could not read
+
+Two numbers live inside `WebTuna.wasm`, which is compiled:
+
+1. the cents window that counts as in tune;
+2. the decay of `InTuneRatio`.
+
+We use **±5 cents** and `ratio += 0.35 × (frame − ratio)`, which reaches 0.9 in
+six frames (about half a second) and leaves on the first bad frame. Both are
+named constants in `src/tuner/engine.ts`.
+
+## What is different on purpose
+
+- **No `WebTuna.wasm`.** It is proprietary. REA's own policy excludes
+  "copying proprietary software or reproducing its protected code and assets".
+- **No decompiled code.** Behaviour was observed through the page's own public
+  functions and rendered DOM.
+- **No copied assets.** No logo, no `tunerBlinkSound.mp3`, no artwork.
+- **String row instead of the fork illustration.** Theirs is bespoke artwork.
+- **100-cent switch margin** in auto mode. Their hysteresis is inside the WASM;
+  this is our stand-in, kept as `switchMarginCents`.
+
+## REA
+
+Installed and registered for OpenCode:
+
+```
+rea 6.10.1   node 26.13.1 (durable copy at ~/.local/opt/node-v26.13.1)
+state: aligned
+```
+
+Node 22.23.1 on this machine is below REA's floor of 22.23.4, so the install
+uses a local Node 26 runtime. The REA policy permits interoperability analysis
+and forbids reproducing protected code, which is the line this branch holds.
