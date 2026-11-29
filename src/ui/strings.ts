@@ -9,6 +9,8 @@ import type { ResolvedTuning } from '../tuner/catalog';
 export class StringRow {
   private readonly root: HTMLElement;
   private readonly buttons: HTMLButtonElement[] = [];
+  /** Strings that have been in tune at least once this session. */
+  private readonly tuned = new Set<number>();
 
   constructor(root: HTMLElement, private readonly onSelect: (index: number) => void) {
     this.root = root;
@@ -21,6 +23,7 @@ export class StringRow {
 
   render(tuning: ResolvedTuning): void {
     this.buttons.length = 0;
+    this.tuned.clear();
     this.root.replaceChildren();
     this.root.dataset.count = String(tuning.midi.length);
 
@@ -46,11 +49,12 @@ export class StringRow {
     });
   }
 
-  setActive(indices: number[], tuned: boolean): void {
+  setActive(indices: number[], tunedNow: boolean): void {
+    if (tunedNow) for (const index of indices) this.tuned.add(index);
     this.buttons.forEach((button, index) => {
-      const active = indices.includes(index);
-      button.classList.toggle('is-active', active);
-      button.classList.toggle('is-tuned', active && tuned);
+      button.classList.toggle('is-active', indices.includes(index));
+      // A string that has been tuned stays marked, like the original's fork.
+      button.classList.toggle('is-tuned', this.tuned.has(index));
     });
   }
 
@@ -58,5 +62,6 @@ export class StringRow {
     this.buttons.forEach((button) => {
       button.classList.remove('is-active', 'is-tuned');
     });
+    this.tuned.clear();
   }
 }

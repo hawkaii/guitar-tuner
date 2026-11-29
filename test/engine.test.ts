@@ -252,3 +252,84 @@ describe('concert pitch', () => {
     expect(output.targetLabel).toBe('E2');
   });
 });
+
+describe('string lock', () => {
+  it('pins the chosen string across the whole sweep', () => {
+    const engine = new TunerEngine({ tuning: standard });
+    engine.setTarget(1); // A2
+
+    for (let hz = 90; hz <= 130; hz += 2) {
+      const output = engine.update({ hz, clarity: CLEAR }, hz);
+      expect(output.stringIndices, `${hz} Hz`).toEqual([1]);
+      expect(output.targetLabel, `${hz} Hz`).toBe('A2');
+      expect(output.locked).toBe(true);
+    }
+  });
+
+  it('keeps the locked string when the estimate doubles', () => {
+    // The real A/G flip: a doubled estimate lands 200 cents from G3. Pinned to
+    // A2, it must stay A2 and simply report a large error.
+    const engine = new TunerEngine({ tuning: standard });
+    engine.setTarget(1);
+    const output = engine.update({ hz: 220, clarity: CLEAR }, 0);
+    expect(output.targetLabel).toBe('A2');
+    expect(output.stringIndices).toEqual([1]);
+    expect(output.cents).toBeCloseTo(1200, 0);
+  });
+
+  it('ignores the outside-tuning guard when locked', () => {
+    const engine = new TunerEngine({ tuning: standard });
+    engine.setTarget(1);
+    // 200 Hz is 1030 cents from A2, far past maxDistanceCents.
+    const output = engine.update({ hz: 200, clarity: CLEAR }, 0);
+    expect(output.stringIndices).toEqual([1]);
+    expect(output.targetLabel).toBe('A2');
+  });
+
+  it('returns to auto when the target is cleared', () => {
+    const engine = new TunerEngine({ tuning: standard });
+    engine.setTarget(1);
+    expect(engine.getTarget()).toBe(1);
+    engine.setTarget(null);
+    expect(engine.getTarget()).toBeNull();
+    const output = engine.update({ hz: midiToHz(40), clarity: CLEAR }, 0);
+    expect(output.stringIndices).toEqual([0]);
+    expect(output.locked).toBe(false);
+  });
+
+  it('clamps an out-of-range target', () => {
+    const engine = new TunerEngine({ tuning: standard });
+    engine.setTarget(99);
+    expect(engine.getTarget()).toBe(5);
+    engine.setTarget(-3);
+    expect(engine.getTarget()).toBe(0);
+  });
+
+  it('clears the in-tune latch when the pin changes', () => {
+    const engine = new TunerEngine({ tuning: standard });
+    for (let frame = 0; frame < 8; frame++) {
+      engine.update({ hz: midiToHz(45), clarity: CLEAR }, frame * 85);
+    }
+    engine.setTarget(1);
+    const output = engine.update({ hz: midiToHz(45), clarity: CLEAR }, 900);
+    expect(output.inTune).toBe(false);
+  });
+});
+
+describe('auto stickiness', () => {
+  it('does not flip when a reading sits near the midpoint', () => {
+    const engine = new TunerEngine({ tuning: standard });
+    // Settle on E2 first.
+    expect(engine.update({ hz: midiToHz(40), clarity: CLEAR }, 0).stringIndices).toEqual([0]);
+    // Then a reading 260 cents above E2: 240 cents below A2, so A2 is nearer by
+    // 20 cents. The 100-cent margin must keep E2.
+    const between = engine.update({ hz: detuned(40, 260), clarity: CLEAR }, 85);
+    expect(between.stringIndices).toEqual([0]);
+  });
+
+  it('still switches when a different string is played', () => {
+    const engine = new TunerEngine({ tuning: standard });
+    engine.update({ hz: midiToHz(40), clarity: CLEAR }, 0);
+    expect(engine.update({ hz: midiToHz(45), clarity: CLEAR }, 85).stringIndices).toEqual([1]);
+  });
+});

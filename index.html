@@ -34,6 +34,24 @@
       </header>
 
       <main class="stage">
+        <div class="tuner-head">
+          <div class="auto-switch">
+            <span class="auto-label" id="auto-label">Auto</span>
+            <input
+              type="checkbox"
+              id="auto-switch"
+              class="auto-input"
+              role="switch"
+              checked
+              aria-checked="true"
+              aria-labelledby="auto-label"
+            />
+            <label class="auto-track" for="auto-switch" aria-hidden="true"
+              ><span class="auto-knob"></span
+            ></label>
+          </div>
+        </div>
+
         <div class="gauge is-idle" id="gauge">
           <p class="hint" id="hint" hidden>Tune up!</p>
 
