@@ -99,6 +99,19 @@ export function detectPitch(
   // No periodic dip: this is not a pitched sound. Do not guess.
   if (tau < 0) return null;
 
+  // Octave correction. A string's fundamental can be much weaker than its
+  // second harmonic, so the half-period dip passes the threshold first and the
+  // estimate lands an octave high. When the half-period fit is imperfect and
+  // twice the period fits better, the fundamental is the longer period.
+  //
+  // A genuinely high note fits at almost zero at its own period, so the
+  // `cmnd[tau] > 0.004` guard leaves it alone. Measured on a real low E as it
+  // decayed: cmnd(half) = 0.027, cmnd(true) = 0.024, which this corrects to
+  // 82 Hz instead of 164 Hz.
+  if (tau * 2 <= tauMax && cmnd[tau] > 0.004 && cmnd[tau * 2] + 0.002 < cmnd[tau]) {
+    tau *= 2;
+  }
+
   const clarity = 1 - cmnd[tau];
   if (!(clarity > 0)) return null;
 

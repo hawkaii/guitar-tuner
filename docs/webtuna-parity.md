@@ -58,6 +58,39 @@ Two fixes, both measured:
 Validated on a real 20-second recording (Freesound 250147), mixed with a 50 Hz
 hum at −48 dBFS: two plucks, two notes, no spurious reading in either run.
 
+## Why the low E read as D3
+
+Captured from the user's own microphone (`capture.pcm`, 28 s, standard tuning).
+The low E decays and the detector starts reading the **second harmonic**:
+
+| time | detected | app showed |
+|---|---|---|
+| 2.7 s | 82.9 Hz | E2 |
+| 3.0 s | 82.1 Hz | E2 |
+| 3.2 s | 164.2 Hz | **D3 +194c** |
+| 3.5 s | 163.5 Hz | **D3 +186c** |
+
+The cause is structural, not noise. YIN takes the *first* dip below threshold,
+and as the fundamental fades the half-period dip passes first. The measured
+difference functions at 3.5 s were `cmnd(half) = 0.027` against
+`cmnd(true) = 0.024` — nearly identical, so no threshold can separate them. The
+nearest Standard target to E3 is D3, which is why the display said D3.
+
+GuitarTuna survives this because its analyser **receives the target string**
+(`analyseBuffer(ptr, len, d, sampleRate)`) and keeps `CurrentString` across
+calls. Two changes reproduce that:
+
+1. **Octave correction in the detector.** When the half-period fit is imperfect
+   and twice the period fits better, take the longer period. Guarded by
+   `cmnd[tau] > 0.004` so a genuinely high note, which fits at almost zero at
+   its own period, is never halved.
+2. **Harmonic hold in the engine.** An estimate an exact octave (up to three)
+   from the string being tuned is that string misread, so the last good reading
+   is held instead of jumping. Skipped when the estimate is itself a string in
+   the tuning, so a real octave is still selectable.
+
+After the fix the same recording reads E2 from 2.7 s to 4.8 s, with no D3.
+
 ## What is different on purpose
 
 - **No `WebTuna.wasm`.** It is proprietary. REA's own policy excludes

@@ -119,6 +119,36 @@ describe('detectPitch', () => {
     expect(Math.abs(centsError(result!.hz, hz))).toBeLessThan(1);
   });
 
+  it('does not double a note whose second harmonic is loudest', () => {
+    // A plucked low E: the fundamental is weak and the odd harmonics are only
+    // just present, so the half-period dip is shallow but passes the threshold.
+    // Without the correction this reports 2f and the app shows the wrong
+    // string, because the nearest target to E3 is D3.
+    const f0 = 82.4069;
+    const length = WINDOW;
+    const signal = new Float32Array(length);
+    for (let i = 0; i < length; i++) {
+      const t = i / SR;
+      signal[i] =
+        0.05 * Math.sin(2 * Math.PI * f0 * t) +
+        1.0 * Math.sin(2 * Math.PI * 2 * f0 * t) +
+        0.1 * Math.sin(2 * Math.PI * 3 * f0 * t) +
+        0.05 * Math.sin(2 * Math.PI * 4 * f0 * t);
+    }
+    const result = detectPitch(signal, SR, { fmin: 66, fmax: 415 });
+    expect(result).not.toBeNull();
+    expect(Math.abs(centsError(result!.hz, f0))).toBeLessThan(5);
+  });
+
+  it('still reads a real second harmonic as itself', () => {
+    // A note that genuinely sits at 2f must not be halved by the correction.
+    for (const hz of [82.4069, 110, 146.832, 196, 246.942, 329.628]) {
+      const result = detectPitch(sine(hz, SR, WINDOW), SR, { fmin: 66, fmax: 415 });
+      expect(result, String(hz)).not.toBeNull();
+      expect(Math.abs(centsError(result!.hz, hz)), String(hz)).toBeLessThan(1);
+    }
+  });
+
   it('is fast enough to run in real time', () => {
     const frame = pluck(82.4069, SR, 8192);
     const options = { fmin: 41, fmax: 660 };

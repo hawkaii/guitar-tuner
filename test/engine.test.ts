@@ -266,15 +266,35 @@ describe('string lock', () => {
     }
   });
 
-  it('keeps the locked string when the estimate doubles', () => {
-    // The real A/G flip: a doubled estimate lands 200 cents from G3. Pinned to
-    // A2, it must stay A2 and simply report a large error.
+  it('does not jump to another string when the estimate doubles', () => {
+    // The real E2/D3 confusion: a doubled estimate of A2 is 220 Hz, and the
+    // nearest target to that is G3. The string must stay A2, and the reading
+    // is held rather than reported as +1200 cents.
     const engine = new TunerEngine({ tuning: standard });
+    let output = engine.update({ hz: midiToHz(45), clarity: CLEAR }, 0);
+    expect(output.targetLabel).toBe('A2');
+
     engine.setTarget(1);
-    const output = engine.update({ hz: 220, clarity: CLEAR }, 0);
+    output = engine.update({ hz: midiToHz(45), clarity: CLEAR }, 85);
+    expect(output.targetLabel).toBe('A2');
+
+    output = engine.update({ hz: 220, clarity: CLEAR }, 170);
     expect(output.targetLabel).toBe('A2');
     expect(output.stringIndices).toEqual([1]);
-    expect(output.cents).toBeCloseTo(1200, 0);
+    expect(output.heard).toBe(false);
+  });
+
+  it('still accepts an octave that is itself a string', () => {
+    // A preset with both E2 and E4: playing E4 must not be held as E2.
+    const doubled = resolveTuning({
+      id: 'octaves',
+      name: 'Octaves',
+      category: 'other',
+      notes: ['E2', 'A2', 'E2', 'B3', 'E4', 'E4'],
+    });
+    const engine = new TunerEngine({ tuning: doubled });
+    expect(engine.update({ hz: midiToHz(40), clarity: CLEAR }, 0).stringIndices).toEqual([0, 2]);
+    expect(engine.update({ hz: midiToHz(64), clarity: CLEAR }, 85).stringIndices).toEqual([4, 5]);
   });
 
   it('ignores the outside-tuning guard when locked', () => {

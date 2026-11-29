@@ -201,6 +201,16 @@ export class TunerEngine {
 
     this.lastHeard = now;
     const measuredMidi = hzToMidi(reading.hz, this.a4);
+
+    // A string's harmonics are exact multiples of its own frequency, so an
+    // estimate an octave or two from the string being tuned is that string
+    // misread, not a new one. Hold the last good reading rather than jumping
+    // to another string. This is the E2 -> D3 confusion: 164 Hz is the second
+    // harmonic of the low E, and the nearest target to it is D3.
+    if (this.isHarmonicOfHeld(measuredMidi)) {
+      return { ...this.last, heard: false, inTune: false };
+    }
+
     const match = this.match(measuredMidi);
 
     // A different string invalidates the ratio; agreement about the old string
@@ -211,8 +221,7 @@ export class TunerEngine {
       this.lastString = key;
     }
 
-    const frameInTune = Math.abs(match.cents) <= this.inTuneCents;
-    this.ratio += this.ratioAlpha * ((frameInTune ? 1 : 0) - this.ratio);
+    const frameInTune = Math.abs(match.cents) <= this.inTuneCents;    this.ratio += this.ratioAlpha * ((frameInTune ? 1 : 0) - this.ratio);
     const inTune = this.ratio > this.inTuneThreshold;
 
     const targetMidi = match.targetMidi;
@@ -241,6 +250,24 @@ export class TunerEngine {
     // Inside the hold window the reading stays put but is marked as not heard,
     // so the UI can dim it without the value jumping.
     return { ...this.last, heard: false };
+  }
+
+  /** True when the reading is a harmonic (or sub-harmonic) of the held string. */
+  private isHarmonicOfHeld(measuredMidi: number): boolean {
+    const held = this.target ?? this.sticky;
+    if (held === null) return false;
+    const target = this.tuning.midi[held];
+    if (target === undefined) return false;
+
+    const semitones = Math.abs(measuredMidi - target);
+    const octaves = Math.round(semitones / 12);
+    if (octaves < 1 || octaves > 3) return false;
+    // Within 30 cents of an exact octave multiple.
+    if (Math.abs(semitones - octaves * 12) >= 0.3) return false;
+
+    // If the estimate is itself a string in this tuning, the player may simply
+    // have moved to it. Only hold when it is a harmonic and nothing else.
+    return !this.tuning.midi.some((midi) => Math.abs(measuredMidi - midi) < 0.3);
   }
 
   private match(measuredMidi: number): {
