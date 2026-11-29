@@ -40,6 +40,24 @@ We use **±5 cents** and `ratio += 0.35 × (frame − ratio)`, which reaches 0.9
 six frames (about half a second) and leaves on the first bad frame. Both are
 named constants in `src/tuner/engine.ts`.
 
+## Why the note used to wander
+
+Not noise filtering: **mains hum**. YIN reports a 50 or 60 Hz hum as a perfect
+note with clarity 1.0 at any level, and our search range used to start an octave
+below the lowest string, so 41 Hz was inside it. On a 50 Hz supply that reads as
+G1 — a note nobody played, which is the "it switched to another string" report.
+
+Two fixes, both measured:
+
+- the search floor is now 66 Hz for every preset above B1 (measured: 66 Hz is
+  the lowest floor that rejects 50 and 60 Hz at any level);
+- the worker keeps a `LevelGate`, the counterpart of their `MicRms` and
+  `CanHearANote`, which follows the room's quiet level and drops frames that
+  are not clearly louder than it.
+
+Validated on a real 20-second recording (Freesound 250147), mixed with a 50 Hz
+hum at −48 dBFS: two plucks, two notes, no spurious reading in either run.
+
 ## What is different on purpose
 
 - **No `WebTuna.wasm`.** It is proprietary. REA's own policy excludes

@@ -10,6 +10,7 @@
  */
 
 import { detectPitch } from './yin';
+import { frameRms, LevelGate } from './gate';
 
 interface ConfigMessage {
   type: 'config';
@@ -48,6 +49,7 @@ let ring = new Float32Array(windowSize);
 let writePos = 0;
 let filled = 0;
 let sinceAnalysis = 0;
+const gate = new LevelGate();
 
 function allocate(size: number): void {
   windowSize = size;
@@ -63,6 +65,14 @@ function analyse(): void {
   for (let i = 0; i < windowSize; i++) {
     frame[i] = ring[(writePos + i) % windowSize];
   }
+
+  // Room noise and mains hum are periodic enough to look like notes, so the
+  // detector alone cannot be trusted to decide that anything is audible.
+  if (!gate.accepts(frameRms(frame))) {
+    scope.postMessage({ type: 'reading', hz: null, clarity: 0 });
+    return;
+  }
+
   const result = detectPitch(frame, sampleRate, { fmin, fmax, threshold });
   scope.postMessage({
     type: 'reading',
@@ -92,6 +102,7 @@ scope.onmessage = (event) => {
     fmax = message.fmax;
     threshold = message.threshold ?? 0.15;
     allocate(message.windowSize);
+    gate.reset();
     return;
   }
   if (message.type === 'samples') {

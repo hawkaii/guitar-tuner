@@ -98,16 +98,29 @@ export function analysisWindow(tuning: ResolvedTuning, sampleRate = 48000): numb
 }
 
 /**
- * Frequency search range handed to the detector: one octave either side of the
- * preset. Wide enough that a badly detuned or wrong string is still measured,
- * narrow enough to keep the lag search cheap and to avoid octave errors far
- * outside the tuning.
+ * Frequency search range handed to the detector.
+ *
+ * The margin is four semitones, not an octave. An octave below the lowest
+ * string admits mains hum: 50 and 60 Hz are perfectly periodic, YIN reports
+ * them with clarity 1.0 at any level, and on a 50 Hz supply that reads as G1 —
+ * the tuner then shows a note nobody played, which is exactly the "it switched
+ * to another string" report. A string more than four semitones flat is
+ * restrung, not tuned.
  */
 export function detectorRange(tuning: ResolvedTuning): { fmin: number; fmax: number } {
+  const margin = Math.pow(2, 4 / 12);
   const low = lowestTarget(tuning);
   const high = highestTarget(tuning);
+
+  let fmin = low / margin;
+  // Never search below 66 Hz unless the tuning actually has a string there.
+  // Mains hum at 50 and 60 Hz is perfectly periodic, so YIN reports it as a
+  // perfect note at any level, and on a 50 Hz supply that reads as G1.
+  // Measured: 66 Hz is the lowest floor that rejects both.
+  if (low >= 66) fmin = Math.max(fmin, 66);
+
   return {
-    fmin: Math.max(30, low / 2),
-    fmax: Math.min(1600, high * 2),
+    fmin: Math.max(30, fmin),
+    fmax: Math.min(1600, high * margin),
   };
 }

@@ -157,10 +157,19 @@ describe('analysisWindow', () => {
 });
 
 describe('detectorRange', () => {
-  it('brackets standard tuning by an octave', () => {
+  it('brackets standard tuning by four semitones, floored above mains hum', () => {
     const range = detectorRange(byId('standard'));
-    expect(range.fmin).toBeCloseTo(41.2, 1);
-    expect(range.fmax).toBeCloseTo(659.26, 1);
+    expect(range.fmin).toBeCloseTo(66, 6);
+    expect(range.fmax).toBeCloseTo(415.3, 1);
+  });
+
+  it('never searches below the tuning by more than four semitones', () => {
+    for (const tuning of catalog) {
+      const range = detectorRange(tuning);
+      const low = tuning.isChromatic ? 82.41 : tuning.minHz;
+      expect(range.fmin).toBeGreaterThanOrEqual(low / 1.26 - 1e-6);
+      expect(range.fmin).toBeLessThanOrEqual(low);
+    }
   });
 
   it('never asks for an impossible range', () => {
